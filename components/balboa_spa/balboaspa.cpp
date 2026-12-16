@@ -59,7 +59,8 @@ namespace esphome
             {
                 ESP_LOGW(TAG, "No new message since %u Seconds! Mark as dead!", (unsigned int)((now - last_received_time) / 1000));
                 status_set_error(LOG_STR("No Communication with Balboa Mainboard!"));
-                client_id = 0;
+                // The spa is off or the bus is down, not a problem with our channel
+                drop_client_id(false);
                 // Take the first reading after reconnecting as-is
                 current_temp_baseline_c = NAN;
                 pending_current_temp_c = NAN;
@@ -75,11 +76,14 @@ namespace esphome
             // never fires when only our channel has gone dead (the pack leaked
             // it after an ESP reboot, or we took a channel that isn't ours).
             // Without this we would stay registered on a channel nobody polls.
-            if (client_id != 0 && now - last_cts_time >= CTS_TIMEOUT_MS)
+            // Only while other traffic is arriving: when the whole bus goes quiet
+            // (spa off) the silence check above handles it.
+            if (client_id != 0 && now - last_cts_time >= CTS_TIMEOUT_MS &&
+                now - last_received_time < CTS_TIMEOUT_MS)
             {
-                ESP_LOGW(TAG, "Spa/node/id: no Clear to Send for channel 0x%02X in %u s, re-registering",
-                         client_id, (unsigned int)((now - last_cts_time) / 1000));
-                client_id = 0;
+                ESP_LOGW(TAG, "Spa/node/id: no Clear to Send for channel 0x%02X (%d) in %u s, re-registering",
+                         client_id, client_id, (unsigned int)((now - last_cts_time) / 1000));
+                drop_client_id(true);
             }
 
             // Config request timeout guard.
@@ -682,20 +686,33 @@ namespace esphome
                 foreign_frame_count = 0;
             }
             foreign_frame_count++;
-            ESP_LOGD(TAG, "Spa/node/id: frame on channel 0x%02X that we did not send (type 0x%02X), %u/%u",
-                     client_id, input_queue[4], (unsigned int)foreign_frame_count, (unsigned int)COLLISION_FRAME_THRESHOLD);
+            ESP_LOGD(TAG, "Spa/node/id: frame on channel 0x%02X (%d) that we did not send (type 0x%02X), %u/%u",
+                     client_id, client_id, input_queue[4], (unsigned int)foreign_frame_count, (unsigned int)COLLISION_FRAME_THRESHOLD);
 
             if (foreign_frame_count >= COLLISION_FRAME_THRESHOLD)
             {
-                ESP_LOGW(TAG, "Spa/node/id: another client is using channel 0x%02X, re-registering", client_id);
-                if (use_client_id_override)
-                {
-                    ESP_LOGW(TAG, "Spa/node/id: the client_id override (%d) collides with another client; remove it from the config", client_id_override);
-                }
-                client_id = 0;
-                foreign_frame_count = 0;
-                echo_pending = false;
+                ESP_LOGW(TAG, "Spa/node/id: another client is using channel 0x%02X (%d), re-registering", client_id, client_id);
+                drop_client_id(true);
             }
+        }
+
+        void BalboaSpa::drop_client_id(bool channel_failed)
+        {
+            // channel_failed: the channel itself was bad (not polled, or shared
+            // with another client), as opposed to the whole bus going quiet.
+            if (channel_failed && use_client_id_override)
+            {
+                // Re-applying the same override after re-registering would fail
+                // the same way and use up a new spa channel every cycle, so fall
+                // back to the channel the spa assigns until the next reboot.
+                ESP_LOGW(TAG, "Spa/node/id: client_id override 0x%02X (%d) does not work on this bus; "
+                              "using the channel the spa assigns instead. Remove client_id from the config.",
+                         client_id_override, client_id_override);
+                use_client_id_override = false;
+            }
+            client_id = 0;
+            foreign_frame_count = 0;
+            echo_pending = false;
         }
 
         void BalboaSpa::ID_request()
