@@ -113,6 +113,14 @@ namespace esphome
       uint8_t client_id_override = 0x00;
       bool use_client_id_override = false;
       uint32_t last_received_time = 0;
+      uint32_t last_cts_time = 0;
+      // Collision detection: the frame we last sent (by length and CRC), so an
+      // RS-485 echo of it isn't mistaken for another client on our channel.
+      uint8_t last_sent_len = 0;
+      uint8_t last_sent_crc = 0;
+      bool echo_pending = false;
+      uint8_t foreign_frame_count = 0;
+      uint32_t foreign_frame_window_start = 0;
       float current_temp_baseline_c = NAN;  // last accepted current temperature
       float pending_current_temp_c = NAN;   // sudden jump waiting to settle
       uint32_t pending_current_temp_start = 0;
@@ -149,6 +157,7 @@ namespace esphome
       uint8_t crc8(CircularBuffer<uint8_t, 100> &data, bool ignore_delimiter);
       void ID_request();
       void ID_ack();
+      void check_channel_collision();
       void rs485_send();
       void print_msg(CircularBuffer<uint8_t, 100> &data);
       void decodeSettings();
