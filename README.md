@@ -674,7 +674,7 @@ The text sensors display current spa status:
 
 ## Preferences, M8 and System Information
 
-At boot the component also asks the spa for its system information and preferences, the same values the topside shows in its settings menus. The spa broadcasts its preferences again whenever anyone changes one (topside, app or Home Assistant), so the entities follow changes made elsewhere.
+When any of these entities is configured, the component asks the spa at boot for its system information and/or preferences, the same values the topside shows in its settings menus. Without them configured, nothing extra is sent. The spa broadcasts its preferences again whenever anyone changes one (topside, app or Home Assistant), so the entities follow changes made elsewhere.
 
 ```yaml
 switch:

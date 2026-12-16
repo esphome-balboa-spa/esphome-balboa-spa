@@ -22,6 +22,7 @@ namespace esphome
         void M8Switch::set_parent(BalboaSpa *parent)
         {
             spa = parent;
+            parent->enable_preferences_requests();
             parent->register_listener([this](SpaState *spaState)
                                       { this->update(spaState); });
         }

@@ -8,6 +8,7 @@ namespace esphome
         void SpaInfoTextSensor::set_parent(BalboaSpa *parent)
         {
             this->parent_ = parent;
+            parent->enable_info_requests();
             parent->register_listener([this](SpaState *spaState)
                                       { this->update(this->parent_->get_current_info()); });
         }

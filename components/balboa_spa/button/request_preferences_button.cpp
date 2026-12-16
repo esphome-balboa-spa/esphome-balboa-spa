@@ -10,6 +10,7 @@ namespace esphome
         void RequestPreferencesButton::set_parent(BalboaSpa *parent)
         {
             parent_ = parent;
+            parent->enable_preferences_requests();
         }
 
         void RequestPreferencesButton::press_action()

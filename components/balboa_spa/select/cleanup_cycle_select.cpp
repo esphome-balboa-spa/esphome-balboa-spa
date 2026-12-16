@@ -14,6 +14,7 @@ namespace esphome
         void CleanupCycleSelect::set_parent(BalboaSpa *parent)
         {
             parent_ = parent;
+            parent->enable_preferences_requests();
             parent->register_listener([this](SpaState *spaState)
                                       { this->update(spaState); });
         }

@@ -579,7 +579,7 @@ namespace esphome
                             config_request_status = 1;
                             config_request_time = millis();
                         }
-                        else if (info_request_status == 0)
+                        else if (want_info_ && info_request_status == 0)
                         { // Get system information (model, software, setup, DIP switches)
                             output_queue.push(client_id);
                             output_queue.push(0xBF);
@@ -591,7 +591,7 @@ namespace esphome
                             info_request_status = 1;
                             info_request_time = millis();
                         }
-                        else if (preferences_request_status == 0)
+                        else if (want_preferences_ && preferences_request_status == 0)
                         { // Get preferences (clean-up cycle, M8, ...)
                             output_queue.push(client_id);
                             output_queue.push(0xBF);

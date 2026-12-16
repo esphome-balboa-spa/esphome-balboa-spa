@@ -96,6 +96,10 @@ namespace esphome
       void request_fault_log_update();
       void request_preferences_update();
       void request_info_update();
+      // Called by the entities that use them, so spas without those entities
+      // configured never see the extra requests.
+      void enable_info_requests() { want_info_ = true; }
+      void enable_preferences_requests() { want_preferences_ = true; }
 
     private:
       CircularBuffer<uint8_t, 100> input_queue;
@@ -151,6 +155,8 @@ namespace esphome
       uint32_t config_request_time = 0;       // millis() when the config was last requested
       uint8_t config_retries = 0;             // consecutive unanswered config requests
       uint32_t filtersettings_received_time = 0; // millis() when the filter settings were last received
+      bool want_info_ = false;                // an information entity is configured
+      bool want_preferences_ = false;         // a preferences entity is configured
       char info_request_status = 0;           // stages: 0-> want it; 1-> requested it; 2-> got it; 3-> gave up
       uint32_t info_request_time = 0;
       uint8_t info_retries = 0;
