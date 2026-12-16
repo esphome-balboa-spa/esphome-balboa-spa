@@ -20,6 +20,7 @@ namespace esphome
         CIRCULATION = 3,
         RESTMODE = 4,
         HEATSTATE = 5,
+        CHANNEL = 6,
       };
 
     public:
@@ -31,6 +32,7 @@ namespace esphome
 
     private:
       BalboaSpaSensorType sensor_type;
+      BalboaSpa *parent_ = nullptr;
     };
 
   } // namespace balboa_spa

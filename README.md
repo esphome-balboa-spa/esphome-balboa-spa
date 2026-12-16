@@ -122,6 +122,9 @@ sensor:
       name: Rest Mode
     heatstate:
       name: Heat State
+    # Diagnostic: channel the spa assigned on the RS-485 bus (0 = unregistered)
+    channel:
+      name: Bus Channel
     # Fault log sensors (optional)
     fault_code:
       name: Fault Code
@@ -576,6 +579,8 @@ The spa does not take a channel back until the spa itself is power-cycled. Every
 The component recovers on its own in these cases:
 - **The spa stops polling our channel** for 10 seconds while the bus is otherwise active: the ESP logs `no Clear to Send for channel ...` and asks for a new channel.
 - **Another client is answering on our channel**, e.g. after a short spa power blip that the ESP rode through: the ESP logs `another client is using channel ...` and asks for a new channel.
+
+**Watch the channel number.** The `channel` sensor shows the channel the ESP holds (0 while unregistered). Channels are handed out in increasing order from 0x10 (16), so a number that keeps climbing with each ESP reboot shows channels being used up; it drops back after a spa power cycle. If yours gets close to 47 (0x2F), please report what happens in an issue.
 
 **Avoid unnecessary ESP reboots.** By default ESPHome reboots the device after 15 minutes without a Home Assistant connection or without Wi-Fi. Each of those reboots costs a channel. Turn them off unless you rely on them:
 
