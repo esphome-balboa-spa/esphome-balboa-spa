@@ -47,7 +47,9 @@ balboa_spa:
   # Optional: AUTO (default) reads the units from the spa's configuration.
   # Set to C or F to force the units your spa is configured for.
   # spa_temp_scale: AUTO
-  # Optional: Override the automatically assigned client ID
+  # Optional: Override the automatically assigned client ID. Not recommended:
+  # the spa only polls channels it assigned, and after a spa power cycle the
+  # topside panel may be given this number (see Troubleshooting).
   # client_id: 10
   # Optional: How often the UART is drained (default 10ms). Longer
   # intervals can overflow the receive buffer and cause CRC errors.
@@ -562,6 +564,30 @@ logger:
   logs:
     BalboaSpa.CRC: NONE  # Silence CRC error messages
 ```
+
+Not every CRC error is noise. If the ESP and another client (such as the topside panel) end up on the same channel, both answer the spa at the same moment and their replies collide on the bus. The component now detects this and registers again (see below).
+
+### Channel Registration and ESP Reboots
+
+The spa gives each client on the bus (topside panel, ESP, Wi-Fi module) a channel, and only talks to a client when it polls that client's channel. The ESP asks for a channel when it boots.
+
+The spa does not take a channel back until the spa itself is power-cycled. Every time the ESP reboots while the spa stays powered, it asks for a new channel and the old one is wasted. The spa has a limited number of channels (about 32), so a spa that stays powered for months while the ESP reboots often can run out, and the ESP then stops getting polled.
+
+The component recovers on its own in these cases:
+- **The spa stops polling our channel** for 10 seconds while the bus is otherwise active: the ESP logs `no Clear to Send for channel ...` and asks for a new channel.
+- **Another client is answering on our channel**, e.g. after a short spa power blip that the ESP rode through: the ESP logs `another client is using channel ...` and asks for a new channel.
+
+**Avoid unnecessary ESP reboots.** By default ESPHome reboots the device after 15 minutes without a Home Assistant connection or without Wi-Fi. Each of those reboots costs a channel. Turn them off unless you rely on them:
+
+```yaml
+api:
+  reboot_timeout: 0s
+
+wifi:
+  reboot_timeout: 0s
+```
+
+If the ESP still decodes temperatures but never answers commands or never loads its configuration, power-cycle the spa at the breaker: that frees every channel.
 
 ## Filter 2 Switch
 

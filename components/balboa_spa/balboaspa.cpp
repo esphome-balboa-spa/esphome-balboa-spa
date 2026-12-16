@@ -12,6 +12,40 @@ namespace esphome
         static const uint8_t STATUS_UPDATE_REMINDER_BYTE = 6;
         static const uint8_t CLEANUP_CYCLE_ACTIVE_VALUE = 0x0C;
 
+        // Client hash sent in our ID request (FE BF 01). The pack echoes it in
+        // its channel assignment (FE BF 02), which is how we tell our
+        // assignment apart from one meant for another client (e.g. the topside).
+        static const uint8_t CLIENT_HASH_HI = 0xF1;
+        static const uint8_t CLIENT_HASH_LO = 0x73;
+
+        // If the bus is alive but the pack hasn't polled our channel with a
+        // Clear to Send for this long, assume the channel is dead and re-register.
+        static const uint32_t CTS_TIMEOUT_MS = 10000;
+
+        // Collision detection: this many frames on our channel that we didn't
+        // send, within this window, mean another client holds the channel.
+        static const uint8_t COLLISION_FRAME_THRESHOLD = 3;
+        static const uint32_t COLLISION_WINDOW_MS = 10000;
+
+        // Message types only a client sends to the pack (never the other way),
+        // so seeing one on our channel means a client transmitted on it.
+        // 0x23 is left out: it is also the pack's filter cycle response.
+        static bool is_client_message_type(uint8_t type)
+        {
+            switch (type)
+            {
+            case 0x07: // Nothing to Send
+            case 0x11: // Toggle Item
+            case 0x20: // Set Temperature
+            case 0x21: // Set Time
+            case 0x22: // Settings Request
+            case 0x27: // Set Preference
+                return true;
+            default:
+                return false;
+            }
+        }
+
         void BalboaSpa::setup()
         {
             input_queue.clear();
@@ -33,6 +67,19 @@ namespace esphome
             else if (status_has_error())
             {
                 status_clear_error();
+            }
+
+            // Clear to Send watchdog.
+            //
+            // Status broadcasts keep the bus alive, so the silence check above
+            // never fires when only our channel has gone dead (the pack leaked
+            // it after an ESP reboot, or we took a channel that isn't ours).
+            // Without this we would stay registered on a channel nobody polls.
+            if (client_id != 0 && now - last_cts_time >= CTS_TIMEOUT_MS)
+            {
+                ESP_LOGW(TAG, "Spa/node/id: no Clear to Send for channel 0x%02X in %u s, re-registering",
+                         client_id, (unsigned int)((now - last_cts_time) / 1000));
+                client_id = 0;
             }
 
             // Config request timeout guard.
@@ -398,7 +445,16 @@ namespace esphome
                     // if (input_queue[2] == 0xFE) print_msg(input_queue);
                     print_msg(input_queue);
                     // FE BF 02:got new client ID
-                    if (input_queue[2] == 0xFE && input_queue[4] == 0x02)
+                    // Payload is <channel> <hash hi> <hash lo>. Only accept the
+                    // assignment that echoes our own hash: after a spa power cut
+                    // the topside registers at the same moment, and taking its
+                    // assignment puts two clients on one channel.
+                    if (input_queue[2] == 0xFE && input_queue[4] == 0x02 &&
+                        (input_queue[1] < 0x08 || input_queue[6] != CLIENT_HASH_HI || input_queue[7] != CLIENT_HASH_LO))
+                    {
+                        ESP_LOGD(TAG, "Spa/node/id: ignoring channel assignment for another client");
+                    }
+                    else if (input_queue[2] == 0xFE && input_queue[4] == 0x02)
                     {
                         if (use_client_id_override)
                         {
@@ -413,6 +469,7 @@ namespace esphome
                             ESP_LOGD(TAG, "Spa/node/id: Got ID: %d, acknowledging", client_id);
                         }
                         ID_ack();
+                        last_cts_time = millis();
                         ESP_LOGD(TAG, "Spa/node/id: %d", client_id);
                     }
 
@@ -426,6 +483,9 @@ namespace esphome
                 else if (input_queue[2] == client_id && input_queue[4] == 0x06)
                 { // we have an ID, do clever stuff
                     // client_id BF 06:Ready to Send
+                    last_cts_time = millis();
+                    // Our reply to this CTS may come back to us as an echo
+                    echo_pending = true;
                     if (send_command == 0x21)
                     {
                         output_queue.push(client_id);
@@ -527,6 +587,10 @@ namespace esphome
                     rs485_send();
                     send_command = 0x00;
                 }
+                else if (input_queue[2] == client_id && is_client_message_type(input_queue[4]))
+                { // A client transmitted on our channel: us (echo) or someone else
+                    check_channel_collision();
+                }
                 else if (input_queue[2] == client_id && input_queue[4] == 0x2E)
                 {
                     if (last_state_crc != input_queue[input_queue[1]])
@@ -595,14 +659,53 @@ namespace esphome
             return crc_value ^ 0x02;
         }
 
+        void BalboaSpa::check_channel_collision()
+        {
+            // Some RS-485 transceivers echo what we transmit back to RX, so the
+            // first frame matching our last reply is ours. Anything else is
+            // another client answering our Clear to Send: after a short spa power
+            // blip the pack renumbers its channels and the topside can be given
+            // the number we still hold, or a client_id override can pick a
+            // channel in use. Both then answer every CTS and commands get lost.
+            uint8_t len = input_queue[1];
+            uint8_t crc = input_queue[len];
+            if (echo_pending && len == last_sent_len && crc == last_sent_crc)
+            {
+                echo_pending = false;
+                return;
+            }
+
+            uint32_t now = millis();
+            if (foreign_frame_count == 0 || now - foreign_frame_window_start > COLLISION_WINDOW_MS)
+            {
+                foreign_frame_window_start = now;
+                foreign_frame_count = 0;
+            }
+            foreign_frame_count++;
+            ESP_LOGD(TAG, "Spa/node/id: frame on channel 0x%02X that we did not send (type 0x%02X), %u/%u",
+                     client_id, input_queue[4], (unsigned int)foreign_frame_count, (unsigned int)COLLISION_FRAME_THRESHOLD);
+
+            if (foreign_frame_count >= COLLISION_FRAME_THRESHOLD)
+            {
+                ESP_LOGW(TAG, "Spa/node/id: another client is using channel 0x%02X, re-registering", client_id);
+                if (use_client_id_override)
+                {
+                    ESP_LOGW(TAG, "Spa/node/id: the client_id override (%d) collides with another client; remove it from the config", client_id_override);
+                }
+                client_id = 0;
+                foreign_frame_count = 0;
+                echo_pending = false;
+            }
+        }
+
         void BalboaSpa::ID_request()
         {
             output_queue.push(0xFE);
             output_queue.push(0xBF);
             output_queue.push(0x01);
             output_queue.push(0x02);
-            output_queue.push(0xF1);
-            output_queue.push(0x73);
+            output_queue.push(CLIENT_HASH_HI);
+            output_queue.push(CLIENT_HASH_LO);
 
             rs485_send();
         }
@@ -623,6 +726,10 @@ namespace esphome
 
             // Add CRC
             output_queue.push(crc8(output_queue, false));
+
+            // Remember what we sent so check_channel_collision() can recognise its echo
+            last_sent_len = output_queue[0];
+            last_sent_crc = output_queue[output_queue.size() - 1];
 
             // Wrap telegram in SOF/EOF
             output_queue.unshift(0x7E);
