@@ -21,7 +21,7 @@ namespace esphome
       void write_state(bool state) override;
 
     private:
-      BalboaSpa *spa;
+      BalboaSpa *spa{nullptr};
       bool published_ = false;
     };
 

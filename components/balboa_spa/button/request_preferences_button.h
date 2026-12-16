@@ -17,7 +17,7 @@ namespace esphome
             void press_action() override;
 
         private:
-            BalboaSpa *parent_;
+            BalboaSpa *parent_{nullptr};
         };
 
     } // namespace balboa_spa
