@@ -3,6 +3,7 @@ import esphome.config_validation as cv
 from esphome.components import switch
 
 from esphome.const import (
+    ENTITY_CATEGORY_CONFIG,
     ICON_FAN,
     ICON_LIGHTBULB,
     ICON_GRAIN,
@@ -89,6 +90,7 @@ CONFIG_SCHEMA = cv.Schema(
         cv.Optional(CONF_M8): switch.switch_schema(
             M8Switch,
             icon="mdi:robot-outline",
+            entity_category=ENTITY_CATEGORY_CONFIG,
             default_restore_mode="DISABLED",
         ),
     })
