@@ -26,6 +26,9 @@ class SpaState {
             target_temp = NAN;
             current_temp = NAN;
             reminder = 0;
+            m8_cycle_time = 254;
+            cleanup_cycle_duration = 254;
+            m8 = 254;
         }
         uint8_t jet1 :2;
         uint8_t jet2 :2;
@@ -44,6 +47,10 @@ class SpaState {
         float target_temp;
         float current_temp;
         uint8_t reminder;
+        // 254 = not reported (yet)
+        uint8_t m8_cycle_time;          // status 0x13: 0 = off, else minutes (30/60/90/120)
+        uint8_t cleanup_cycle_duration; // preferences 0x26: 0 = off, 1-8 = 30 min steps
+        uint8_t m8;                     // preferences 0x26: M8 artificial intelligence, 0/1
 };
 }  // namespace balboa_spa
 }  // namespace esphome
