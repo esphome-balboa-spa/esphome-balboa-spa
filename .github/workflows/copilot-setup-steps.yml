@@ -23,6 +23,9 @@ on:
         default: false
         type: boolean
 
+permissions:
+  contents: read
+
 env:
   ESPHOME_VERSION: "stable"
 
