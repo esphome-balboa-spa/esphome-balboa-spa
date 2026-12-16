@@ -672,6 +672,52 @@ The text sensors display current spa status:
 - **filter1_config**: Current filter 1 configuration in JSON format
 - **filter2_config**: Current filter 2 configuration in JSON format (or "disabled")
 
+## Preferences, M8 and System Information
+
+At boot the component also asks the spa for its system information and preferences, the same values the topside shows in its settings menus. The spa broadcasts its preferences again whenever anyone changes one (topside, app or Home Assistant), so the entities follow changes made elsewhere.
+
+```yaml
+switch:
+  - platform: balboa_spa
+    m8:
+      name: "M8"                  # M8 artificial intelligence on/off
+
+select:
+  - platform: balboa_spa
+    cleanup_cycle:
+      name: "Clean-up Cycle"      # Off, 0.5 h ... 4 h
+
+sensor:
+  - platform: balboa_spa
+    m8_cycle_time:
+      name: "M8 Cycle Time"       # minutes, 0 = off
+
+text_sensor:
+  - platform: balboa_spa
+    software_id:
+      name: "Spa Software ID"     # e.g. M100_201 V44.0
+    model:
+      name: "Spa Model"           # e.g. CSTBP3UL
+    setup_number:
+      name: "Spa Setup Number"
+    config_signature:
+      name: "Spa Config Signature"
+    dip_switches:
+      name: "Spa DIP Switches"    # positions 1-10, e.g. 0100000000
+
+button:
+  - platform: balboa_spa
+    request_preferences:
+      name: "Request Preferences"
+```
+
+- **m8** / **cleanup_cycle**: writable preferences. The entity updates once the spa confirms the change, not when you press it.
+- **m8_cycle_time**: reported only by newer mainboard firmware (the longer status message). On older firmware it stays unknown.
+- **software_id**, **model**, **setup_number**, **config_signature**, **dip_switches**: diagnostic. They are static for a given spa and read once at boot.
+- **request_preferences**: re-reads the preferences, e.g. if the ESP missed a broadcast.
+
+If your spa does not answer the information or preferences request, the component retries three times and then gives up, logging a warning; nothing else is affected.
+
 ## Development & CI
 
 ### Manual CI Builds

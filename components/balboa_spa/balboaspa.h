@@ -53,6 +53,7 @@ namespace esphome
       SpaState *get_current_state();
       SpaFilterSettings *get_current_filter_settings();
       SpaFaultLog *get_current_fault_log();
+      const SpaInfo &get_current_info() const { return spaInfo; }
 
       void set_temp(float temp);
       void set_hour(int hour);
@@ -74,6 +75,8 @@ namespace esphome
       void toggle_blower();
       void set_highrange(bool high);
       void clear_reminder();
+      void set_cleanup_cycle_duration(uint8_t half_hours);
+      void set_m8(bool enable);
 
       void set_spa_temp_scale(TEMP_SCALE scale);
       void set_esphome_temp_scale(TEMP_SCALE scale);
@@ -91,6 +94,8 @@ namespace esphome
       void request_config_update();
       void request_filter_settings_update();
       void request_fault_log_update();
+      void request_preferences_update();
+      void request_info_update();
 
     private:
       CircularBuffer<uint8_t, 100> input_queue;
@@ -146,11 +151,18 @@ namespace esphome
       uint32_t config_request_time = 0;       // millis() when the config was last requested
       uint8_t config_retries = 0;             // consecutive unanswered config requests
       uint32_t filtersettings_received_time = 0; // millis() when the filter settings were last received
+      char info_request_status = 0;           // stages: 0-> want it; 1-> requested it; 2-> got it; 3-> gave up
+      uint32_t info_request_time = 0;
+      uint8_t info_retries = 0;
+      char preferences_request_status = 0;    // stages: 0-> want it; 1-> requested it; 2-> got it; 3-> gave up
+      uint32_t preferences_request_time = 0;
+      uint8_t preferences_retries = 0;
 
       SpaConfig spaConfig;
       SpaState spaState;
       SpaFaultLog spaFaultLog;
       SpaFilterSettings spaFilterSettings;
+      SpaInfo spaInfo;
 
       void read_serial();
       void update_sensors();
@@ -167,6 +179,9 @@ namespace esphome
       bool accept_current_temp(float temp_c);
       void decodeFilterSettings();
       void decodeFault();
+      void decodeInfo();
+      void decodePreferences();
+      void check_request_timeout(char &status, uint32_t request_time, uint8_t &retries, const char *name, uint32_t now);
     };
 
   } // namespace empty_uart_component

@@ -35,6 +35,8 @@ switch:
       name: Temperature Mode
     filter2:
       name: "Filter 2"
+    m8:
+      name: "M8"
 
 light:
   - platform: balboa_spa
@@ -97,6 +99,8 @@ sensor:
       name: Heat State
     channel:
       name: Bus Channel
+    m8_cycle_time:
+      name: M8 Cycle Time
     fault_code:
       name: Fault Code
     fault_total_entries:
@@ -145,6 +149,16 @@ text_sensor:
       name: "Reminder"
     component_version:
       name: "Component Version"
+    software_id:
+      name: "Spa Software ID"
+    model:
+      name: "Spa Model"
+    setup_number:
+      name: "Spa Setup Number"
+    config_signature:
+      name: "Spa Config Signature"
+    dip_switches:
+      name: "Spa DIP Switches"
 
 button:
   - platform: balboa_spa
@@ -157,6 +171,14 @@ button:
       name: "Request Fault Log"
     clear_reminder:
       name: "Clear Reminder"
+    request_preferences:
+      name: "Request Preferences"
+
+select:
+  - platform: balboa_spa
+    balboa_spa_id: test_spa
+    cleanup_cycle:
+      name: "Clean-up Cycle"
 
 text:
   - platform: balboa_spa

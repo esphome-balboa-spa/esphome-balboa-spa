@@ -129,6 +129,9 @@ namespace esphome
                 }
             }
 
+            check_request_timeout(info_request_status, info_request_time, info_retries, "info", now);
+            check_request_timeout(preferences_request_status, preferences_request_time, preferences_retries, "preferences", now);
+
             // Filter settings periodic update timer (every 5 minutes)
             if (filtersettings_request_status == 2 &&
                 now - filtersettings_received_time >= ESPHOME_BALBOASPA_FILTERSETTINGS_REFRESH_MS)
@@ -233,6 +236,41 @@ namespace esphome
             faultlog_request_status = 0; // Reset to request fault log again
         }
 
+        void BalboaSpa::request_preferences_update()
+        {
+            ESP_LOGD(TAG, "Requesting spa preferences update");
+            preferences_request_status = 0;
+            preferences_retries = 0;
+        }
+
+        void BalboaSpa::request_info_update()
+        {
+            ESP_LOGD(TAG, "Requesting spa information update");
+            info_request_status = 0;
+            info_retries = 0;
+        }
+
+        // Retry an unanswered settings request a few times, then give up so it
+        // stops being sent (the spa may not support it).
+        void BalboaSpa::check_request_timeout(char &status, uint32_t request_time, uint8_t &retries, const char *name, uint32_t now)
+        {
+            if (status != 1 || now - request_time < ESPHOME_BALBOASPA_RESPONSE_TIMEOUT_MS)
+            {
+                return;
+            }
+            if (retries < 3)
+            {
+                retries++;
+                status = 0;
+                ESP_LOGW(TAG, "Spa/%s/status: no response, retry %d/3", name, retries);
+            }
+            else
+            {
+                status = 3;
+                ESP_LOGW(TAG, "Spa/%s/status: no response after 3 retries, giving up", name);
+            }
+        }
+
         void BalboaSpa::set_hour(int hour)
         {
             if (hour >= 0 && hour <= 23)
@@ -256,6 +294,26 @@ namespace esphome
             send_preference_data = is_24h ? 0x01 : 0x00;
             send_command = 0x27;
             send_preference_code = 0x02;
+        }
+
+        void BalboaSpa::set_cleanup_cycle_duration(uint8_t half_hours)
+        {
+            // 0 = off, 1-8 = 30 minute steps (0.5 h - 4 h)
+            if (half_hours > 8)
+            {
+                ESP_LOGW(TAG, "set_cleanup_cycle_duration(%u): must be 0-8", half_hours);
+                return;
+            }
+            send_preference_code = 0x03;
+            send_preference_data = half_hours;
+            send_command = 0x27;
+        }
+
+        void BalboaSpa::set_m8(bool enable)
+        {
+            send_preference_code = 0x06;
+            send_preference_data = enable ? 0x01 : 0x00;
+            send_command = 0x27;
         }
 
         void BalboaSpa::set_filter1_config(uint8_t start_hour, uint8_t start_minute, uint8_t duration_hour, uint8_t duration_minute)
@@ -521,6 +579,30 @@ namespace esphome
                             config_request_status = 1;
                             config_request_time = millis();
                         }
+                        else if (info_request_status == 0)
+                        { // Get system information (model, software, setup, DIP switches)
+                            output_queue.push(client_id);
+                            output_queue.push(0xBF);
+                            output_queue.push(0x22);
+                            output_queue.push(0x02);
+                            output_queue.push(0x00);
+                            output_queue.push(0x00);
+                            ESP_LOGD(TAG, "Spa/info/status: %s", "Getting information");
+                            info_request_status = 1;
+                            info_request_time = millis();
+                        }
+                        else if (preferences_request_status == 0)
+                        { // Get preferences (clean-up cycle, M8, ...)
+                            output_queue.push(client_id);
+                            output_queue.push(0xBF);
+                            output_queue.push(0x22);
+                            output_queue.push(0x08);
+                            output_queue.push(0x00);
+                            output_queue.push(0x00);
+                            ESP_LOGD(TAG, "Spa/preferences/status: %s", "Getting preferences");
+                            preferences_request_status = 1;
+                            preferences_request_time = millis();
+                        }
                         else if (faultlog_request_status == 0)
                         { // Get the fault log
                             output_queue.push(client_id);
@@ -608,6 +690,15 @@ namespace esphome
                     {
                         decodeFault();
                     }
+                }
+                else if (input_queue[2] == client_id && input_queue[4] == 0x24)
+                { // Information Response, sent on the requester's channel
+                    decodeInfo();
+                }
+                else if ((input_queue[2] == client_id || input_queue[2] == 0xFF) && input_queue[4] == 0x26)
+                { // Preferences Response: on our channel when we ask, broadcast
+                  // after any client (topside, app, us) sends a Set Preference
+                    decodePreferences();
                 }
                 else if (input_queue[2] == 0xFF && input_queue[4] == 0x13)
                 { // FF AF 13:Status Update - Packet index offset 5
@@ -1045,6 +1136,18 @@ namespace esphome
                 spaState.reminder = reminder_value;
             }
 
+            // 29:M8 cycle time (payload byte 24): 0 = off, else minutes.
+            // Only present in the longer status messages of newer firmware.
+            if (input_queue[1] >= 30)
+            {
+                uint8_t m8_cycle_time = input_queue[29];
+                if (m8_cycle_time != spaState.m8_cycle_time)
+                {
+                    ESP_LOGD(TAG, "Spa/m8_cycle_time/state: %u", m8_cycle_time);
+                    spaState.m8_cycle_time = m8_cycle_time;
+                }
+            }
+
             // TODO: callback on newState
 
             last_state_crc = input_queue[input_queue[1]];
@@ -1093,6 +1196,85 @@ namespace esphome
 
             // Update CRC state to prevent reprocessing the same message
             last_state_crc = input_queue[input_queue[1]];
+        }
+
+        void BalboaSpa::decodeInfo()
+        {
+            // Payload byte N is input_queue[5 + N]; the payload ends before the
+            // CRC at input_queue[len]. Need through byte 20 (DIP switches).
+            uint8_t len = input_queue[1];
+            if (len < 26)
+            {
+                ESP_LOGW(TAG, "Spa/info: response too short (%u bytes)", len);
+                return;
+            }
+
+            char buf[24];
+            // 0-3: software ID, shown as M<b0>_<b1> V<b2>.<b3>
+            snprintf(buf, sizeof(buf), "M%u_%u V%u.%u", input_queue[5], input_queue[6], input_queue[7], input_queue[8]);
+            spaInfo.software_id = buf;
+
+            // 4-11: system model number, ASCII
+            spaInfo.model.clear();
+            for (uint8_t i = 9; i <= 16; i++)
+            {
+                char ch = (char)input_queue[i];
+                if (ch >= 0x20 && ch < 0x7F)
+                    spaInfo.model += ch;
+            }
+            while (!spaInfo.model.empty() && spaInfo.model.back() == ' ')
+                spaInfo.model.pop_back();
+
+            // 12: current configuration setup number
+            snprintf(buf, sizeof(buf), "%u", input_queue[17]);
+            spaInfo.setup_number = buf;
+
+            // 13-16: configuration signature
+            snprintf(buf, sizeof(buf), "%02X%02X%02X%02X", input_queue[18], input_queue[19], input_queue[20], input_queue[21]);
+            spaInfo.config_signature = buf;
+
+            // 19-20: DIP switches, LSB first (bit 0 of byte 19 = position 1)
+            uint16_t dips = input_queue[24] | (input_queue[25] << 8);
+            spaInfo.dip_switches.clear();
+            for (uint8_t i = 0; i < 10; i++)
+                spaInfo.dip_switches += ((dips >> i) & 0x01) ? '1' : '0';
+
+            spaInfo.valid = true;
+            info_request_status = 2;
+            info_retries = 0;
+            ESP_LOGI(TAG, "Spa/info: software %s, model %s, setup %s, signature %s, DIP %s",
+                     spaInfo.software_id.c_str(), spaInfo.model.c_str(), spaInfo.setup_number.c_str(),
+                     spaInfo.config_signature.c_str(), spaInfo.dip_switches.c_str());
+        }
+
+        void BalboaSpa::decodePreferences()
+        {
+            // Need through payload byte 8 (M8) at input_queue[13]
+            uint8_t len = input_queue[1];
+            if (len < 14)
+            {
+                ESP_LOGW(TAG, "Spa/preferences: response too short (%u bytes)", len);
+                return;
+            }
+
+            // 5: clean-up cycle, 0 = off, 1-8 = 30 min steps
+            uint8_t cleanup = input_queue[10];
+            if (cleanup <= 8 && cleanup != spaState.cleanup_cycle_duration)
+            {
+                ESP_LOGD(TAG, "Spa/cleanup_cycle_duration/state: %u min", cleanup * 30);
+                spaState.cleanup_cycle_duration = cleanup;
+            }
+
+            // 8: M8 artificial intelligence, 0 = off, 1 = on
+            uint8_t m8 = input_queue[13] ? 1 : 0;
+            if (m8 != spaState.m8)
+            {
+                ESP_LOGD(TAG, "Spa/m8/state: %u", m8);
+                spaState.m8 = m8;
+            }
+
+            preferences_request_status = 2;
+            preferences_retries = 0;
         }
 
         void BalboaSpa::decodeFault()

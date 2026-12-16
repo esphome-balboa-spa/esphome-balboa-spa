@@ -26,6 +26,7 @@ Light2Switch = balboa_spa_ns.class_("Light2Switch", switch.Switch)
 BlowerSwitch = balboa_spa_ns.class_("BlowerSwitch", switch.Switch)
 HighrangeSwitch = balboa_spa_ns.class_("HighrangeSwitch", switch.Switch)
 Filter2Switch = balboa_spa_ns.class_("Filter2Switch", switch.Switch)
+M8Switch = balboa_spa_ns.class_("M8Switch", switch.Switch)
 
 CONF_JET1 = "jet1"
 CONF_JET2 = "jet2"
@@ -36,6 +37,7 @@ CONF_LIGHT2 = "light2"
 CONF_BLOWER = "blower"
 CONF_HIGHRANGE = "highrange"
 CONF_FILTER2 = "filter2"
+CONF_M8 = "m8"
 CONF_DISCARD_UPDATES = "discard_updates"  
 CONF_MAX_TOGGLE_ATTEMPTS = "max_toggle_attempts"
 
@@ -84,6 +86,11 @@ CONFIG_SCHEMA = cv.Schema(
             icon=ICON_GRAIN,
             default_restore_mode="DISABLED",
         ),
+        cv.Optional(CONF_M8): switch.switch_schema(
+            M8Switch,
+            icon="mdi:robot-outline",
+            default_restore_mode="DISABLED",
+        ),
     })
 
 async def to_code(config):
@@ -99,6 +106,7 @@ async def to_code(config):
         (CONF_LIGHT2, Light2Switch),
         (CONF_HIGHRANGE, HighrangeSwitch),
         (CONF_FILTER2, Filter2Switch),
+        (CONF_M8, M8Switch),
     ]:
         if conf := config.get(switch_type):
             sw_var = await switch.new_switch(conf)

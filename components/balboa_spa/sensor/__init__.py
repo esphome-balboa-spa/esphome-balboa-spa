@@ -1,7 +1,7 @@
 import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome.components import sensor
-from esphome.const import ENTITY_CATEGORY_DIAGNOSTIC
+from esphome.const import DEVICE_CLASS_DURATION, ENTITY_CATEGORY_DIAGNOSTIC, UNIT_MINUTE
 
 from .. import (
     balboa_spa_ns,
@@ -23,6 +23,7 @@ CONF_CIRCULATION = "circulation"
 CONF_RESTMODE = "restmode"
 CONF_HEATSTATE = "heatstate"
 CONF_CHANNEL = "channel"
+CONF_M8_CYCLE_TIME = "m8_cycle_time"
 CONF_FAULT_CODE = "fault_code"
 CONF_FAULT_TOTAL_ENTRIES = "fault_total_entries"
 CONF_FAULT_CURRENT_ENTRY = "fault_current_entry"
@@ -52,6 +53,13 @@ CONFIG_SCHEMA = cv.Schema(
             accuracy_decimals=0,
             entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
         ),
+        cv.Optional(CONF_M8_CYCLE_TIME): sensor.sensor_schema(
+            SpaSensor,
+            unit_of_measurement=UNIT_MINUTE,
+            device_class=DEVICE_CLASS_DURATION,
+            accuracy_decimals=0,
+            icon="mdi:timer-cog-outline",
+        ),
         cv.Optional(CONF_FAULT_CODE): sensor.sensor_schema(
             SpaFaultLogSensor,
         ),
@@ -69,7 +77,7 @@ CONFIG_SCHEMA = cv.Schema(
 async def to_code(config):
     parent = await cg.get_variable(config[CONF_SPA_ID])
 
-    for sensor_type in [CONF_BLOWER, CONF_HIGHRANGE, CONF_CIRCULATION, CONF_RESTMODE, CONF_HEATSTATE, CONF_CHANNEL]:
+    for sensor_type in [CONF_BLOWER, CONF_HIGHRANGE, CONF_CIRCULATION, CONF_RESTMODE, CONF_HEATSTATE, CONF_CHANNEL, CONF_M8_CYCLE_TIME]:
         if conf := config.get(sensor_type):
             var = await sensor.new_sensor(conf)
             cg.add(var.set_parent(parent))
