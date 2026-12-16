@@ -80,6 +80,7 @@ namespace esphome
       void set_client_id(uint8_t id);
 
       bool is_communicating();
+      uint8_t get_client_id() { return client_id; }
 
       void register_listener(const std::function<void(SpaState *)> &func) { this->listeners_.push_back(func); }
       void register_filter_listener(const std::function<void(SpaFilterSettings *)> &func) { this->filter_listeners_.push_back(func); }

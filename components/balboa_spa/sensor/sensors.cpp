@@ -10,6 +10,7 @@ namespace esphome
 
         void BalboaSpaSensors::set_parent(BalboaSpa *parent)
         {
+            parent_ = parent;
             parent->register_listener([this](SpaState *spaState)
                                       { this->update(spaState); });
         }
@@ -44,6 +45,12 @@ namespace esphome
                     // no value
                     return;
                 }
+                break;
+            case BalboaSpaSensorType::CHANNEL:
+                // Channel the spa assigned us on the RS-485 bus; 0 = unregistered.
+                // Status updates keep arriving while unregistered, so a drop to 0
+                // is published too.
+                sensor_state_value = parent_->get_client_id();
                 break;
             default:
                 ESP_LOGD(TAG, "Spa/Sensors/UnknownSensorType: SensorType Number: %d", static_cast<int>(sensor_type));

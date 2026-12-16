@@ -95,6 +95,8 @@ sensor:
       name: Rest Mode
     heatstate:
       name: Heat State
+    channel:
+      name: Bus Channel
     fault_code:
       name: Fault Code
     fault_total_entries:
