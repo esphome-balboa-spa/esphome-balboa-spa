@@ -80,7 +80,7 @@ namespace esphome
       void set_client_id(uint8_t id);
 
       bool is_communicating();
-      uint8_t get_client_id() { return client_id; }
+      uint8_t get_client_id() const { return client_id; }
 
       void register_listener(const std::function<void(SpaState *)> &func) { this->listeners_.push_back(func); }
       void register_filter_listener(const std::function<void(SpaFilterSettings *)> &func) { this->filter_listeners_.push_back(func); }
@@ -159,6 +159,7 @@ namespace esphome
       void ID_request();
       void ID_ack();
       void check_channel_collision();
+      void drop_client_id(bool channel_failed);
       void rs485_send();
       void print_msg(CircularBuffer<uint8_t, 100> &data);
       void decodeSettings();

@@ -49,7 +49,9 @@ balboa_spa:
   # spa_temp_scale: AUTO
   # Optional: Override the automatically assigned client ID. Not recommended:
   # the spa only polls channels it assigned, and after a spa power cycle the
-  # topside panel may be given this number (see Troubleshooting).
+  # topside panel may be given this number (see Troubleshooting). If the
+  # override channel is not polled or collides, the component falls back to
+  # the channel the spa assigns until the next reboot.
   # client_id: 10
   # Optional: How often the UART is drained (default 10ms). Longer
   # intervals can overflow the receive buffer and cause CRC errors.
