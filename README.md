@@ -71,7 +71,7 @@ switch:
     jet1:
       name: Jet1
       max_toggle_attempts: 5  # Optional: max attempts to reach desired state (default: 5)
-      discard_updates: 5      # Optional: state updates to ignore after each toggle (default: 20)
+      toggle_retry_delay: 2s  # Optional: wait after each toggle before retrying (default: 2s)
     jet2:
       name: Jet2
     jet3:
@@ -91,7 +91,7 @@ fan:
       name: "Jet 1"
       id: jet1_fan
       max_toggle_attempts: 5  # Optional: max attempts to reach desired state (default: 5)
-      discard_updates: 20     # Optional: state updates to ignore after each toggle (default: 20)
+      toggle_retry_delay: 2s  # Optional: wait after each toggle before retrying (default: 2s)
     jet_2:
       name: "Jet 2"
       id: jet2_fan
@@ -432,7 +432,7 @@ fan:
     jet_1:
       name: "Jet 1"
       max_toggle_attempts: 5  # Optional, default: 5
-      discard_updates: 20     # Optional, default: 20
+      toggle_retry_delay: 2s  # Optional, default: 2s
 ```
 
 ### Switch Components (Simple ON/OFF Control)
@@ -454,7 +454,7 @@ switch:
     jet1:
       name: Jet1
       max_toggle_attempts: 5  # Optional, default: 5
-      discard_updates: 20      # Optional, default: 20
+      toggle_retry_delay: 2s  # Optional, default: 2s
 ```
 
 ### MAX_TOGGLE_ATTEMPTS Behavior
@@ -462,20 +462,22 @@ switch:
 Both switch and fan components support two configurable parameters:
 
 **`max_toggle_attempts`** (default: 5) - Maximum retry attempts when spa blocks state changes
-**`discard_updates`** (default: 20) - Number of state updates to ignore after each toggle command
+**`toggle_retry_delay`** (default: 2s) - How long to wait after a toggle command is sent before retrying it
+
+`discard_updates` is deprecated. It still works, counting each update as 50ms, so `discard_updates: 20` is the same as `toggle_retry_delay: 1s`.
 
 These work together to handle cases where the spa temporarily blocks state changes:
 
 - **Why it's needed:** During heating or filter cycles, the spa may prevent jets from turning off
-- **How it works:** If a state change is requested but not achieved, the component will retry on each spa state update
+- **How it works:** If a state change is requested but not achieved, the component will retry every `toggle_retry_delay`
 - **Max attempts:** After reaching the maximum number of attempts, the component will sync with the actual spa state and stop retrying
-- **Typical value:** 5 attempts is usually sufficient (covers about 5-10 seconds)
-- **Discard updates:** After each toggle command, the component ignores the next 20 state updates to allow the spa to process the change
+- **Typical value:** 5 attempts is usually sufficient (covers about 10 seconds)
+- **Retry delay:** The delay starts when the command is actually sent on the bus, and a retry also needs a newer status update from the spa. It does not depend on `update_interval`. A successful change is reported as soon as the spa confirms it
 
 **Example scenario:** If you try to turn off a jet during a heating cycle:
 1. Component sends toggle command
 2. Spa ignores the command (heating in progress)
-3. Component retries on next state update
+3. Component retries after `toggle_retry_delay`
 4. After heating completes, spa accepts the command
 5. Jet turns off successfully
 

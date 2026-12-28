@@ -7,11 +7,6 @@ namespace esphome
 
         void BlowerSwitch::update(const SpaState *spaState)
         {
-            if (this->discard_updates > 0)
-            {
-                this->discard_updates--;
-                return;
-            }
             if (this->state != spaState->blower && this->setState == ToggleStateMaybe::DONT_KNOW)
             {
                 this->publish_state(spaState->blower);
@@ -20,6 +15,13 @@ namespace esphome
             else if ((this->setState == ToggleStateMaybe::ON && !spaState->blower) ||
                      (this->setState == ToggleStateMaybe::OFF && spaState->blower))
             {
+                // Give the spa time to act on the last toggle. Toggling again too
+                // early would undo a command that was about to succeed.
+                if (!spa->toggle_settled(this->toggle_time_, this->toggle_retry_delay_))
+                {
+                    return;
+                }
+
                 // Bounded retry: without a limit this loops forever whenever the
                 // spa refuses the command, or when the mainboard has no blower
                 // at all and never reports the requested state.
@@ -52,8 +54,8 @@ namespace esphome
         void BlowerSwitch::toggle_blower()
         {
             spa->toggle_blower();
-            this->discard_updates = this->discard_updates_config_;
-            ESP_LOGD("blower_swtich", "Blower wants %s, discard_updates set to %d", TOGGLE_STATE_MAYBE_STRINGS[this->setState], this->discard_updates);
+            this->toggle_time_ = millis();
+            ESP_LOGD("blower_swtich", "Blower wants %s", TOGGLE_STATE_MAYBE_STRINGS[this->setState]);
         }
 
         void BlowerSwitch::set_parent(BalboaSpa *parent)

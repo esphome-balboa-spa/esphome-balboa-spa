@@ -370,6 +370,33 @@ namespace esphome
             send_command = 0x0C;
         }
 
+        bool BalboaSpa::toggle_settled(uint32_t toggle_time, uint32_t retry_delay) const
+        {
+            uint32_t now = millis();
+            uint32_t since_toggle = now - toggle_time;
+            if (since_toggle < retry_delay)
+            {
+                return false;
+            }
+
+            // Don't wait forever if we never get a Clear to Send or a status
+            // update, so the caller can use up its attempts and give up.
+            if (since_toggle - retry_delay >= ESPHOME_BALBOASPA_TOGGLE_TIMEOUT_MS)
+            {
+                return true;
+            }
+
+            // Still queued, waiting for a Clear to Send. There is only one slot,
+            // so this also keeps a retry from overwriting another command.
+            if (send_command != 0x00)
+            {
+                return false;
+            }
+
+            uint32_t since_sent = now - last_command_time;
+            return since_sent >= retry_delay && now - last_status_time < since_sent;
+        }
+
         void BalboaSpa::clear_reminder()
         {
             send_command = 0x03;
@@ -589,6 +616,10 @@ namespace esphome
                     }
 
                     rs485_send();
+                    if (send_command != 0x00)
+                    {
+                        last_command_time = millis();
+                    }
                     send_command = 0x00;
                 }
                 else if (input_queue[2] == client_id && is_client_message_type(input_queue[4]))
@@ -611,6 +642,8 @@ namespace esphome
                 }
                 else if (input_queue[2] == 0xFF && input_queue[4] == 0x13)
                 { // FF AF 13:Status Update - Packet index offset 5
+                    // Unchanged updates count too: they confirm the current state
+                    last_status_time = millis();
                     if (last_state_crc != input_queue[input_queue[1]])
                     {
                         decodeState();
