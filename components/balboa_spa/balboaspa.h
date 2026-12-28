@@ -29,6 +29,8 @@ namespace esphome
 
     static const uint32_t ESPHOME_BALBOASPA_POLLING_INTERVAL = 10; // default ms between uart drains, overridable via update_interval
     static const uint32_t ESPHOME_BALBOASPA_RESPONSE_TIMEOUT_MS = 10000;      // wait for a config / fault log response
+    static const uint32_t ESPHOME_BALBOASPA_TOGGLE_RETRY_DELAY_MS = 2000;     // default wait between sending a toggle and retrying it
+    static const uint32_t ESPHOME_BALBOASPA_TOGGLE_TIMEOUT_MS = 10000;        // stop waiting for a toggle that is never sent or answered
     static const uint32_t ESPHOME_BALBOASPA_FILTERSETTINGS_REFRESH_MS = 300000; // re-request filter settings every 5 minutes
 
 #define STRON "ON"
@@ -72,6 +74,9 @@ namespace esphome
       void toggle_jet3();
       void toggle_jet4();
       void toggle_blower();
+      // True once a toggle queued at toggle_time may be retried: it has been sent,
+      // retry_delay ms have passed since, and a newer status update has arrived.
+      bool toggle_settled(uint32_t toggle_time, uint32_t retry_delay) const;
       void set_highrange(bool high);
       void clear_reminder();
 
@@ -115,6 +120,8 @@ namespace esphome
       bool use_client_id_override = false;
       uint32_t last_received_time = 0;
       uint32_t last_cts_time = 0;
+      uint32_t last_command_time = 0; // millis() when a queued send_command was last transmitted
+      uint32_t last_status_time = 0;  // millis() when a status update was last received
       // Collision detection: the frame we last sent (by length and CRC), so an
       // RS-485 echo of it isn't mistaken for another client on our channel.
       uint8_t last_sent_len = 0;

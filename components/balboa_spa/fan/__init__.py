@@ -9,7 +9,9 @@ from esphome.const import (
 from .. import (
     balboa_spa_ns,
     BalboaSpa,
-    CONF_SPA_ID
+    CONF_SPA_ID,
+    TOGGLE_SCHEMA,
+    apply_toggle_options,
 )
 
 DEPENDENCIES = ["balboa_spa"]
@@ -23,14 +25,9 @@ CONF_JET_1 = "jet_1"
 CONF_JET_2 = "jet_2"
 CONF_JET_3 = "jet_3"
 CONF_JET_4 = "jet_4"
-CONF_MAX_TOGGLE_ATTEMPTS = "max_toggle_attempts"
-CONF_DISCARD_UPDATES = "discard_updates"
 
 def jet_fan_schema(cls):
-    return fan.fan_schema(cls).extend({
-        cv.Optional(CONF_MAX_TOGGLE_ATTEMPTS, default=5): cv.positive_int,
-        cv.Optional(CONF_DISCARD_UPDATES, default=20): cv.positive_int,
-    })
+    return fan.fan_schema(cls).extend(TOGGLE_SCHEMA)
 
 CONFIG_SCHEMA = cv.Schema(
     {
@@ -54,7 +51,4 @@ async def to_code(config):
             fan_var = cg.new_Pvariable(conf[cv.CONF_ID])
             await fan.register_fan(fan_var, conf)
             cg.add(fan_var.set_parent(parent))
-            if CONF_MAX_TOGGLE_ATTEMPTS in conf:
-                cg.add(fan_var.set_max_toggle_attempts(conf[CONF_MAX_TOGGLE_ATTEMPTS]))
-            if CONF_DISCARD_UPDATES in conf:
-                cg.add(fan_var.set_discard_updates(conf[CONF_DISCARD_UPDATES]))
+            apply_toggle_options(fan_var, conf)

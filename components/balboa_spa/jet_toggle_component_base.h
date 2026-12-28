@@ -22,7 +22,7 @@ namespace esphome
 
             void set_parent(BalboaSpa *parent);
             void set_max_toggle_attempts(uint8_t value) { this->max_toggle_attempts = value; }
-            void set_discard_updates(uint8_t value) { this->discard_updates_config = value; }
+            void set_toggle_retry_delay(uint32_t value) { this->toggle_retry_delay = value; }
 
         protected:
             /**
@@ -78,8 +78,8 @@ namespace esphome
             ToggleStateMaybe desired_state = ToggleStateMaybe::DONT_KNOW;
             uint8_t toggle_attempts = 0;
             uint8_t max_toggle_attempts = 5;
-            uint8_t discard_updates = 0;
-            uint8_t discard_updates_config = 20;
+            uint32_t toggle_time = 0; // millis() when the last toggle was queued
+            uint32_t toggle_retry_delay = ESPHOME_BALBOASPA_TOGGLE_RETRY_DELAY_MS;
         };
 
     } // namespace balboa_spa

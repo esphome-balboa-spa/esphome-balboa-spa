@@ -1,7 +1,11 @@
+import logging
+
 import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome.components import uart
 from esphome.const import CONF_ID
+
+_LOGGER = logging.getLogger(__name__)
 
 DEPENDENCIES = ['uart']
 
@@ -9,6 +13,12 @@ CONF_SPA_ID = "balboa_spa_id"
 CONF_SPA_TEMP_SCALE = "spa_temp_scale"
 CONF_ESPHOME_TEMP_SCALE = "esphome_temp_scale"
 CONF_CLIENT_ID = "client_id"
+CONF_MAX_TOGGLE_ATTEMPTS = "max_toggle_attempts"
+CONF_TOGGLE_RETRY_DELAY = "toggle_retry_delay"
+CONF_DISCARD_UPDATES = "discard_updates"
+
+# discard_updates counted polls, back when the polling interval was fixed at 50ms
+DISCARD_UPDATE_MS = 50
 
 balboa_spa_ns = cg.esphome_ns.namespace('balboa_spa')
 BalboaSpa = balboa_spa_ns.class_('BalboaSpa', cg.PollingComponent, uart.UARTDevice)
@@ -24,6 +34,29 @@ ESPHOME_TEMP_SCALES = {
  "F": TEMP_SCALE.F,
  "C": TEMP_SCALE.C,
 }
+
+def _deprecated_discard_updates(value):
+    value = cv.positive_int(value)
+    _LOGGER.warning(
+        "'discard_updates' is deprecated, use 'toggle_retry_delay: %dms' instead",
+        value * DISCARD_UPDATE_MS,
+    )
+    return value
+
+# Options shared by the jet switches, jet fans and blower switch
+TOGGLE_SCHEMA = {
+    cv.Optional(CONF_MAX_TOGGLE_ATTEMPTS, default=5): cv.positive_int,
+    cv.Exclusive(CONF_TOGGLE_RETRY_DELAY, "toggle_retry"): cv.positive_time_period_milliseconds,
+    cv.Exclusive(CONF_DISCARD_UPDATES, "toggle_retry"): _deprecated_discard_updates,
+}
+
+def apply_toggle_options(var, conf):
+    if CONF_MAX_TOGGLE_ATTEMPTS in conf:
+        cg.add(var.set_max_toggle_attempts(conf[CONF_MAX_TOGGLE_ATTEMPTS]))
+    if CONF_TOGGLE_RETRY_DELAY in conf:
+        cg.add(var.set_toggle_retry_delay(conf[CONF_TOGGLE_RETRY_DELAY]))
+    elif CONF_DISCARD_UPDATES in conf:
+        cg.add(var.set_toggle_retry_delay(conf[CONF_DISCARD_UPDATES] * DISCARD_UPDATE_MS))
 
 CONFIG_SCHEMA = cv.Schema({
     cv.GenerateID(): cv.declare_id(BalboaSpa),
