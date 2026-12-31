@@ -20,7 +20,7 @@ switch:
       max_toggle_attempts: 5  # Optional: default is 5
     jet2:
       name: Jet2
-      discard_updates: 20 # Optional: default is 20
+      toggle_retry_delay: 2s  # Optional: default is 2s
     jet3:
       name: Jet3
     jet4:
@@ -56,14 +56,14 @@ fan:
     jet_2:
       name: "Jet 2 Fan"
       id: jet2_fan
-      discard_updates: 10
+      toggle_retry_delay: 500ms
     jet_3:
       name: "Jet 3 Fan"
       id: jet3_fan
     jet_4:
       name: "Jet 4 Fan"
       id: jet4_fan
-      discard_updates: 5
+      discard_updates: 5  # Deprecated: same as toggle_retry_delay: 250ms
       max_toggle_attempts: 2
 
 climate:

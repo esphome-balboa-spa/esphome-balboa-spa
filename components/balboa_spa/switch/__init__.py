@@ -13,7 +13,9 @@ from esphome.const import (
 from .. import (
     balboa_spa_ns,
     BalboaSpa,
-    CONF_SPA_ID
+    CONF_SPA_ID,
+    TOGGLE_SCHEMA,
+    apply_toggle_options,
 )
 
 DEPENDENCIES = ["balboa_spa"]
@@ -39,18 +41,13 @@ CONF_BLOWER = "blower"
 CONF_HIGHRANGE = "highrange"
 CONF_FILTER2 = "filter2"
 CONF_M8 = "m8"
-CONF_DISCARD_UPDATES = "discard_updates"  
-CONF_MAX_TOGGLE_ATTEMPTS = "max_toggle_attempts"
 
 def jet_switch_schema(cls):
     return switch.switch_schema(
         cls,
         icon=ICON_FAN,
         default_restore_mode="DISABLED",
-    ).extend({
-        cv.Optional(CONF_MAX_TOGGLE_ATTEMPTS, default=5): cv.positive_int,
-        cv.Optional(CONF_DISCARD_UPDATES, default=20): cv.positive_int,
-    })
+    ).extend(TOGGLE_SCHEMA)
 
 CONFIG_SCHEMA = cv.Schema(
     {
@@ -73,10 +70,7 @@ CONFIG_SCHEMA = cv.Schema(
             BlowerSwitch,
             icon=ICON_GRAIN,
             default_restore_mode="DISABLED",
-        ).extend({
-            cv.Optional(CONF_MAX_TOGGLE_ATTEMPTS, default=5): cv.positive_int,
-            cv.Optional(CONF_DISCARD_UPDATES, default=20): cv.positive_int,
-        }),
+        ).extend(TOGGLE_SCHEMA),
         cv.Optional(CONF_HIGHRANGE): switch.switch_schema(
             HighrangeSwitch,
             icon=ICON_THERMOMETER,
@@ -113,7 +107,4 @@ async def to_code(config):
         if conf := config.get(switch_type):
             sw_var = await switch.new_switch(conf)
             cg.add(sw_var.set_parent(parent))
-            if CONF_MAX_TOGGLE_ATTEMPTS in conf:
-                cg.add(sw_var.set_max_toggle_attempts(conf[CONF_MAX_TOGGLE_ATTEMPTS]))
-            if CONF_DISCARD_UPDATES in conf:
-                cg.add(sw_var.set_discard_updates(conf[CONF_DISCARD_UPDATES]))
+            apply_toggle_options(sw_var, conf)

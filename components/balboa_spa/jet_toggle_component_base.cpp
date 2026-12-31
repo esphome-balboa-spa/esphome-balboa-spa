@@ -15,14 +15,6 @@ namespace esphome
             int &current_state,
             std::function<void(int)> publish_callback)
         {
-            // Skip updates immediately after sending a command
-            if (this->discard_updates > 0)
-            {
-                this->discard_updates--;
-                ESP_LOGD(tag, "Spa/%s: discarding update (%d remaining)", jet_name, this->discard_updates);
-                return;
-            }
-
             double jet_raw_state = this->get_jet_state(spaState);
             int jet_state = static_cast<int>(jet_raw_state);
 
@@ -64,15 +56,22 @@ namespace esphome
                 return;
             }
 
+            // Give the spa time to act on the last toggle. Toggling again too
+            // early would undo a command that was about to succeed.
+            if (!this->spa->toggle_settled(this->toggle_time, this->toggle_retry_delay))
+            {
+                return;
+            }
+
             // Still need to toggle to reach target
             if (this->toggle_attempts < this->max_toggle_attempts)
             {
                 this->toggle_attempts++;
-                this->discard_updates = this->discard_updates_config;
+                this->toggle_time = millis();
                 this->toggle_jet();
-                ESP_LOGD(tag, "Spa/%s: toggling (attempt %d/%d) current=%d, target=%d, discarding next %d updates",
+                ESP_LOGD(tag, "Spa/%s: toggling (attempt %d/%d) current=%d, target=%d",
                          jet_name, this->toggle_attempts, this->max_toggle_attempts,
-                         jet_state, target_state, this->discard_updates);
+                         jet_state, target_state);
             }
             else
             {
@@ -81,7 +80,6 @@ namespace esphome
                 // do one final toggle to try to get to LOW mode (1)
                 if (target_state == 0 && jet_state >= 2)
                 {
-                    this->discard_updates = this->discard_updates_config;
                     this->toggle_jet();
                     ESP_LOGW(tag, "Spa/%s: failed to turn OFF after %d attempts, trying one final toggle from HIGH to LOW mode",
                              jet_name, this->max_toggle_attempts);
@@ -125,10 +123,10 @@ namespace esphome
             }
 
             this->toggle_attempts = 0;
-            this->discard_updates = this->discard_updates_config;
+            this->toggle_time = millis();
             this->toggle_jet();
-            ESP_LOGD(tag, "Spa/%s: requesting state change from %d to %d, discarding next %d updates",
-                     jet_name, current_state, target_state, this->discard_updates);
+            ESP_LOGD(tag, "Spa/%s: requesting state change from %d to %d",
+                     jet_name, current_state, target_state);
         }
 
     } // namespace balboa_spa
