@@ -21,6 +21,7 @@ namespace esphome
         RESTMODE = 4,
         HEATSTATE = 5,
         CHANNEL = 6,
+        M8_CYCLE_TIME = 7,
       };
 
     public:

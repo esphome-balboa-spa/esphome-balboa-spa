@@ -19,6 +19,17 @@ namespace esphome
             uint8_t minutes : 6;
         };
 
+        // Information response (0x24): static facts the mainboard reports about itself
+        struct SpaInfo
+        {
+            bool valid = false;
+            std::string software_id;      // e.g. "M100_201 V44.0"
+            std::string model;            // system model number, e.g. "CSTBP3UL"
+            std::string setup_number;     // current configuration setup number
+            std::string config_signature; // checksum of the configuration file, hex
+            std::string dip_switches;     // positions 1-10, e.g. "0100000000"
+        };
+
         struct SpaFilterSettings
         {
             uint8_t filter1_hour : 5;

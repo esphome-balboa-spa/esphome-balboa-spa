@@ -52,6 +52,14 @@ namespace esphome
                 // is published too.
                 sensor_state_value = parent_->get_client_id();
                 break;
+            case BalboaSpaSensorType::M8_CYCLE_TIME:
+                sensor_state_value = spaState->m8_cycle_time;
+                if (sensor_state_value == 254)
+                {
+                    // not reported by this spa's firmware (yet)
+                    return;
+                }
+                break;
             default:
                 ESP_LOGD(TAG, "Spa/Sensors/UnknownSensorType: SensorType Number: %d", static_cast<int>(sensor_type));
                 // Unknown enum value. Ignore
